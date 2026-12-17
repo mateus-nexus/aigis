@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+
+# Banco de dados local e cache gerados em execução
+*.sqlite3
+cache/
+
+# Arquivos de backup compactados
+*.zip
+
+# Variáveis de ambiente / segredos
+.env
+.env.*

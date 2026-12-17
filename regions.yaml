@@ -1,0 +1,95 @@
+# Lista de regioes monitoradas pelo A.I.GIS.
+# Cada entrada representa um ponto de referencia geografico para uma regiao ou cidade.
+# Adicione, remova ou edite entradas livremente. O campo "id" deve ser unico.
+# Coordenadas conferidas em fontes oficiais (IBGE/Wikipedia) para evitar erro geografico.
+
+- id: sao_paulo_br
+  nome: "Sao Paulo, Brasil"
+  latitude: -23.5505
+  longitude: -46.6333
+  pais: "BR"
+  populacao_estimada: 12300000
+
+- id: caraguatatuba_br
+  nome: "Caraguatatuba, Brasil"
+  latitude: -23.6206
+  longitude: -45.4131
+  pais: "BR"
+  populacao_estimada: 120000
+
+- id: manaus_br
+  nome: "Manaus, Brasil"
+  latitude: -3.1190
+  longitude: -60.0217
+  pais: "BR"
+  populacao_estimada: 2200000
+
+- id: miami_us
+  nome: "Miami, Estados Unidos"
+  latitude: 25.7617
+  longitude: -80.1918
+  pais: "US"
+  populacao_estimada: 470000
+
+- id: tokyo_jp
+  nome: "Toquio, Japao"
+  latitude: 35.6762
+  longitude: 139.6503
+  pais: "JP"
+  populacao_estimada: 14000000
+
+- id: maua_br
+  nome: "Maua, Sao Paulo"
+  latitude: -23.6678
+  longitude: -46.4614
+  pais: "BR"
+  populacao_estimada: 429014
+
+- id: governador_valadares_br
+  nome: "Governador Valadares, Minas Gerais"
+  latitude: -18.8508
+  longitude: -41.9489
+  pais: "BR"
+  populacao_estimada: 266561
+
+- id: rio_de_janeiro_br
+  nome: "Rio de Janeiro, Rio de Janeiro"
+  latitude: -22.9111
+  longitude: -43.2056
+  pais: "BR"
+  populacao_estimada: 6730729
+
+- id: balneario_camboriu_br
+  nome: "Balneario Camboriu, Santa Catarina"
+  latitude: -26.9926
+  longitude: -48.6352
+  pais: "BR"
+  populacao_estimada: 151674
+
+- id: sao_jose_do_rio_preto_br
+  nome: "Sao Jose do Rio Preto, Sao Paulo"
+  latitude: -20.8081
+  longitude: -49.3811
+  pais: "BR"
+  populacao_estimada: 504166
+
+- id: sarapui_br
+  nome: "Sarapui, Sao Paulo"
+  latitude: -23.6397
+  longitude: -47.8249
+  pais: "BR"
+  populacao_estimada: 10369
+
+- id: indaiatuba_br
+  nome: "Indaiatuba, Sao Paulo"
+  latitude: -23.0816
+  longitude: -47.2101
+  pais: "BR"
+  populacao_estimada: 269657
+
+- id: alambari_br
+  nome: "Alambari, Sao Paulo"
+  latitude: -23.5510
+  longitude: -47.9001
+  pais: "BR"
+  populacao_estimada: 6231

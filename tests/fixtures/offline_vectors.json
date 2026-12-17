@@ -1,0 +1,279 @@
+{
+ "bundles": {
+  "base": {
+   "versao": 1,
+   "region_id": "vetor",
+   "region_nome": "Regiao de Vetor",
+   "gerado_em": "2026-10-08T12:00:00+00:00",
+   "checkpoints": [
+    {
+     "h": 0,
+     "escore_composto": 20.0,
+     "nivel": "BAIXO",
+     "ameacas": {
+      "enchente": 10.0,
+      "tempestade": 30.0
+     }
+    },
+    {
+     "h": 12,
+     "escore_composto": 60.0,
+     "nivel": "ALTO",
+     "ameacas": {
+      "enchente": 50.0,
+      "tempestade": 70.0
+     }
+    },
+    {
+     "h": 24,
+     "escore_composto": 80.0,
+     "nivel": "CRITICO",
+     "ameacas": {
+      "enchente": 70.0,
+      "tempestade": 90.0
+     }
+    }
+   ],
+   "curva_horaria": [
+    {
+     "t": "2026-10-08T12:00:00+00:00",
+     "precip_mm": 0.0,
+     "vento_kmh": 10.0,
+     "temp_c": 25.0
+    },
+    {
+     "t": "2026-10-08T13:00:00+00:00",
+     "precip_mm": 12.0,
+     "vento_kmh": 10.0,
+     "temp_c": 25.0
+    },
+    {
+     "t": "2026-10-08T14:00:00+00:00",
+     "precip_mm": 0.0,
+     "vento_kmh": 10.0,
+     "temp_c": 25.0
+    },
+    {
+     "t": "2026-10-08T15:00:00+00:00",
+     "precip_mm": 0.0,
+     "vento_kmh": 10.0,
+     "temp_c": 25.0
+    },
+    {
+     "t": "2026-10-08T16:00:00+00:00",
+     "precip_mm": 0.0,
+     "vento_kmh": 10.0,
+     "temp_c": 25.0
+    },
+    {
+     "t": "2026-10-08T17:00:00+00:00",
+     "precip_mm": 0.0,
+     "vento_kmh": 10.0,
+     "temp_c": 25.0
+    },
+    {
+     "t": "2026-10-08T18:00:00+00:00",
+     "precip_mm": 12.0,
+     "vento_kmh": 10.0,
+     "temp_c": 25.0
+    },
+    {
+     "t": "2026-10-08T19:00:00+00:00",
+     "precip_mm": 0.0,
+     "vento_kmh": 10.0,
+     "temp_c": 25.0
+    },
+    {
+     "t": "2026-10-08T20:00:00+00:00",
+     "precip_mm": 0.0,
+     "vento_kmh": 10.0,
+     "temp_c": 25.0
+    },
+    {
+     "t": "2026-10-08T21:00:00+00:00",
+     "precip_mm": 0.0,
+     "vento_kmh": 10.0,
+     "temp_c": 25.0
+    },
+    {
+     "t": "2026-10-08T22:00:00+00:00",
+     "precip_mm": 30.0,
+     "vento_kmh": 10.0,
+     "temp_c": 25.0
+    },
+    {
+     "t": "2026-10-08T23:00:00+00:00",
+     "precip_mm": 0.0,
+     "vento_kmh": 10.0,
+     "temp_c": 25.0
+    }
+   ],
+   "isolamento_horas": null,
+   "alerta_hiperlocal": null,
+   "limiares": {
+    "baixo_max": 24.9,
+    "moderado_max": 49.9,
+    "alto_max": 74.9,
+    "chuva_forte_mm_h": 10.0,
+    "chuva_muito_forte_mm_h": 25.0,
+    "rajada_forte_kmh": 60.0,
+    "rajada_muito_forte_kmh": 90.0,
+    "isolamento_alerta_horas": 6.0
+   }
+  },
+  "iso": {
+   "versao": 1,
+   "region_id": "vetor_iso",
+   "region_nome": "Regiao Isolamento",
+   "gerado_em": "2026-10-08T12:00:00+00:00",
+   "checkpoints": [
+    {
+     "h": 0,
+     "escore_composto": 10.0,
+     "nivel": "BAIXO",
+     "ameacas": {
+      "enchente": 5.0,
+      "tempestade": 5.0
+     }
+    },
+    {
+     "h": 24,
+     "escore_composto": 10.0,
+     "nivel": "BAIXO",
+     "ameacas": {
+      "enchente": 5.0,
+      "tempestade": 5.0
+     }
+    }
+   ],
+   "curva_horaria": [],
+   "isolamento_horas": 24,
+   "alerta_hiperlocal": null,
+   "limiares": {
+    "baixo_max": 24.9,
+    "moderado_max": 49.9,
+    "alto_max": 74.9,
+    "chuva_forte_mm_h": 10.0,
+    "chuva_muito_forte_mm_h": 25.0,
+    "rajada_forte_kmh": 60.0,
+    "rajada_muito_forte_kmh": 90.0,
+    "isolamento_alerta_horas": 6.0
+   }
+  }
+ },
+ "casos": [
+  {
+   "nome": "inicio",
+   "bundle": "base",
+   "agora": "2026-10-08T12:00:00+00:00",
+   "esperado": {
+    "escore_composto": 20.0,
+    "nivel": "BAIXO",
+    "piso_aplicado": false,
+    "expirado": false,
+    "alerta": false,
+    "ameacas.enchente": 10.0,
+    "ameacas.tempestade": 30.0,
+    "intensidade.precip_mm_h": 0.0
+   }
+  },
+  {
+   "nome": "meio_da_janela",
+   "bundle": "base",
+   "agora": "2026-10-08T18:00:00+00:00",
+   "esperado": {
+    "escore_composto": 40.0,
+    "nivel": "MODERADO",
+    "piso_aplicado": false,
+    "alerta": false,
+    "ameacas.enchente": 30.0,
+    "ameacas.tempestade": 50.0,
+    "intensidade.precip_mm_h": 12.0
+   }
+  },
+  {
+   "nome": "alto_com_chuva_muito_forte",
+   "bundle": "base",
+   "agora": "2026-10-08T22:30:00+00:00",
+   "esperado": {
+    "escore_composto": 55.0,
+    "nivel": "ALTO",
+    "piso_aplicado": false,
+    "alerta": true,
+    "ameacas.enchente": 45.0,
+    "ameacas.tempestade": 65.0,
+    "intensidade.precip_mm_h": 30.0,
+    "decorrido_h": 10.5
+   }
+  },
+  {
+   "nome": "piso_por_intensidade_sobe_o_nivel",
+   "bundle": "base",
+   "agora": "2026-10-08T13:00:00+00:00",
+   "esperado": {
+    "escore_composto": 23.3,
+    "nivel_calculado": "BAIXO",
+    "nivel": "MODERADO",
+    "piso_aplicado": true,
+    "alerta": false,
+    "intensidade.precip_mm_h": 12.0
+   }
+  },
+  {
+   "nome": "expirado_segura_o_ultimo_checkpoint",
+   "bundle": "base",
+   "agora": "2026-10-09T14:00:00+00:00",
+   "esperado": {
+    "escore_composto": 80.0,
+    "nivel": "CRITICO",
+    "expirado": true,
+    "alerta": true,
+    "intensidade": null
+   }
+  },
+  {
+   "nome": "relogio_atrasado_nao_extrapola_para_tras",
+   "bundle": "base",
+   "agora": "2026-10-08T11:00:00+00:00",
+   "esperado": {
+    "escore_composto": 20.0,
+    "relogio_inconsistente": true,
+    "decorrido_h": 0.0,
+    "intensidade": null
+   }
+  },
+  {
+   "nome": "isolamento_distante_sem_alerta",
+   "bundle": "iso",
+   "agora": "2026-10-08T12:00:00+00:00",
+   "esperado": {
+    "nivel": "BAIXO",
+    "alerta": false,
+    "isolamento.restante_h": 24.0,
+    "isolamento.encerrada": false
+   }
+  },
+  {
+   "nome": "isolamento_em_janela_critica_alerta_mesmo_com_risco_baixo",
+   "bundle": "iso",
+   "agora": "2026-10-09T08:00:00+00:00",
+   "esperado": {
+    "nivel": "BAIXO",
+    "alerta": true,
+    "isolamento.restante_h": 4.0,
+    "isolamento.encerrada": false
+   }
+  },
+  {
+   "nome": "isolamento_ja_ocorreu",
+   "bundle": "iso",
+   "agora": "2026-10-09T13:00:00+00:00",
+   "esperado": {
+    "alerta": false,
+    "isolamento.restante_h": -1.0,
+    "isolamento.encerrada": true,
+    "expirado": true
+   }
+  }
+ ]
+}

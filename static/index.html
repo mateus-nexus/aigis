@@ -1,0 +1,2030 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A.I.GIS — Painel de Monitoramento</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-0:#0A1120;
+    --bg-1:#111A2E;
+    --bg-2:#182644;
+    --line:#28395E;
+    --line-soft:#1D2C4B;
+    --text-0:#E7ECF5;
+    --text-1:#A6B2CC;
+    --text-2:#6B7A9C;
+    /* Hierarquia de alertas: tons taticos/neon pedidos (Baixo, Moderado,
+       Critico sao os hex exatos solicitados; "Alto" nao foi especificado
+       e recebeu um laranja intermediario para manter a progressao visual
+       entre Moderado e Critico coerente). */
+    --baixo:#00f59b;
+    --moderado:#ffb703;
+    --alto:#ff7a1a;
+    --critico:#ff3366;
+    /* Vidro tatico (glassmorphism) */
+    --cyan:#00e5ff;
+    --glass-bg:rgba(11, 15, 25, 0.85);
+    --glass-border:#1e293b;
+    --sans: 'Space Grotesk', system-ui, sans-serif;
+    --mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  *{box-sizing:border-box;}
+  .ico{vertical-align:middle;flex-shrink:0;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:var(--bg-0);
+    color:var(--text-0);
+    font-family:var(--sans);
+    font-size:14px;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+
+  header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:14px 22px;
+    border-bottom:1px solid var(--line);
+    background:var(--bg-1);
+    flex-shrink:0;
+    position:relative;
+    box-shadow:0 2px 10px rgba(0,0,0,0.25);
+    z-index:2;
+  }
+  #progress-bar{
+    position:absolute;
+    left:0;
+    bottom:-1px;
+    height:2px;
+    width:100%;
+    overflow:hidden;
+    pointer-events:none;
+  }
+  #progress-bar::before{
+    content:'';
+    position:absolute;
+    left:-30%;
+    top:0;
+    height:100%;
+    width:30%;
+    background:linear-gradient(90deg, transparent, var(--baixo), transparent);
+    opacity:0;
+  }
+  #progress-bar.active::before{
+    opacity:1;
+    animation:progresso-varredura 1.1s linear infinite;
+  }
+  @keyframes progresso-varredura{
+    0%{left:-30%;}
+    100%{left:100%;}
+  }
+  .brand{
+    display:flex;
+    align-items:baseline;
+    gap:10px;
+  }
+  .brand h1{
+    font-size:19px;
+    font-weight:700;
+    letter-spacing:0.02em;
+    margin:0;
+  }
+  .brand span{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--text-2);
+  }
+  .status-strip{
+    display:flex;
+    align-items:center;
+    gap:22px;
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--text-1);
+  }
+  .status-strip .dot{
+    width:7px;height:7px;border-radius:50%;
+    background:var(--baixo);
+    display:inline-block;
+    margin-right:6px;
+    box-shadow:0 0 6px var(--baixo);
+  }
+  .status-strip .pulse{animation:pulse 2.4s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.35;}}
+
+  .anel-critico{
+    animation: anel-pulso 1.8s ease-in-out infinite;
+  }
+  @keyframes anel-pulso{
+    0%,100%{opacity:0.35;}
+    50%{opacity:0.08;}
+  }
+  .status-strip .dot.status-live{background:var(--baixo);box-shadow:0 0 6px var(--baixo);}
+  .status-strip .dot.status-fallback{background:var(--moderado);box-shadow:0 0 6px var(--moderado);}
+  .status-strip .dot.status-offline{background:var(--critico);box-shadow:0 0 6px var(--critico);animation:none;opacity:1;}
+
+  .btn-action{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.03em;
+    color:var(--text-0);
+    background:var(--bg-2);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:6px 12px;
+    cursor:pointer;
+    transition:border-color 0.15s ease, background-color 0.15s ease;
+  }
+  .btn-action:hover{border-color:var(--text-2);background:#1E2D4E;}
+  .btn-action:disabled{opacity:0.5;cursor:default;}
+
+  .legend{
+    display:flex;
+    align-items:center;
+    gap:14px;
+    padding:10px 16px;
+    border-top:1px solid var(--line);
+    font-family:var(--mono);
+    font-size:10.5px;
+    color:var(--text-2);
+  }
+  .legend .item{display:flex;align-items:center;gap:6px;}
+  .legend .sw{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+
+  main{
+    flex:1;
+    display:grid;
+    grid-template-columns:270px 1fr 320px;
+    overflow:hidden;
+  }
+
+  nav.regions{
+    border-right:1px solid var(--line);
+    background:var(--bg-1);
+    overflow-y:auto;
+    padding:14px 0;
+  }
+  .regions h2, aside h2{
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:0.08em;
+    color:var(--text-2);
+    font-weight:600;
+    margin:0 16px 10px;
+  }
+  /* Cartao de regiao ("gemeo digital de risco"): nome, icone da ameaca
+     dominante e escore como barra de gauge horizontal, em vez de uma
+     linha de texto plana. */
+  .region-card{
+    display:block;
+    width:100%;
+    text-align:left;
+    background:transparent;
+    border:none;
+    border-left:2px solid transparent;
+    padding:9px 16px;
+    cursor:pointer;
+    transition:background-color 0.12s ease, border-left-color 0.12s ease;
+    font-family:inherit;
+  }
+  .region-card:hover{
+    background:var(--glass-bg);
+    backdrop-filter:blur(8px);
+    -webkit-backdrop-filter:blur(8px);
+    box-shadow:inset 1px 0 0 var(--glass-border), 0 0 0 1px rgba(0,229,255,0.12);
+  }
+  .region-card.active{
+    background:var(--glass-bg);
+    backdrop-filter:blur(8px);
+    -webkit-backdrop-filter:blur(8px);
+    border-left:2px solid var(--cyan);
+    box-shadow:0 0 0 1px rgba(0,229,255,0.18), 0 4px 14px rgba(0,0,0,0.3);
+  }
+  .rc-head{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    margin-bottom:6px;
+  }
+  .rc-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+  .rc-name{
+    font-size:12.5px;
+    color:var(--text-0);
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  .rc-gauge-row{
+    display:flex;
+    align-items:center;
+    gap:7px;
+  }
+  .rc-icon{flex-shrink:0;display:flex;}
+  .rc-icon .ico{display:block;}
+  .rc-gauge-track{
+    flex:1;
+    height:5px;
+    background:var(--line-soft);
+    border-radius:3px;
+    overflow:hidden;
+  }
+  .rc-gauge-fill{height:100%;border-radius:3px;transition:width 0.3s ease;}
+  .rc-score{
+    font-family:var(--mono);
+    font-size:11px;
+    flex-shrink:0;
+    min-width:28px;
+    text-align:right;
+  }
+  .rc-threat-label{
+    margin-top:4px;
+    margin-left:22px;
+    font-size:9.5px;
+    color:var(--text-2);
+    text-transform:uppercase;
+    letter-spacing:0.02em;
+  }
+
+  /* Painel holografico: aparece ao passar o mouse sobre um cartao de
+     regiao, projetando o icone da ameaca ampliado e um comparativo de
+     7 dias, conectado ao cartao por uma linha pontilhada (ver
+     .connector-layer). Posicionado via JS (top/left), escondido por
+     padrao. */
+  #hologram-panel{
+    position:fixed;
+    display:none;
+    width:230px;
+    background:var(--glass-bg);
+    backdrop-filter:blur(8px);
+    -webkit-backdrop-filter:blur(8px);
+    border:1px solid var(--glass-border);
+    border-radius:8px;
+    padding:14px;
+    box-shadow:0 10px 30px rgba(0,0,0,0.45), 0 0 0 1px rgba(0,229,255,0.15);
+    z-index:600;
+    pointer-events:none;
+  }
+  #hologram-panel .hp-icon{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    width:44px;height:44px;
+    border-radius:8px;
+    margin-bottom:10px;
+  }
+  #hologram-panel .hp-icon .ico{width:26px;height:26px;}
+  #hologram-panel .hp-title{font-size:13px;font-weight:600;color:var(--text-0);margin-bottom:2px;}
+  #hologram-panel .hp-subtitle{font-size:11px;color:var(--text-2);margin-bottom:10px;}
+  #hologram-panel .hp-table{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:6px;
+    border-top:1px solid var(--line-soft);
+    padding-top:8px;
+  }
+  #hologram-panel .hp-cell .hp-cell-label{
+    font-size:9px;
+    color:var(--text-2);
+    text-transform:uppercase;
+    letter-spacing:0.03em;
+    display:block;
+    margin-bottom:2px;
+  }
+  #hologram-panel .hp-cell .hp-cell-value{
+    font-family:var(--mono);
+    font-size:13px;
+    color:var(--text-0);
+  }
+  #hologram-panel .hp-empty{font-size:11px;color:var(--text-2);padding-top:8px;border-top:1px solid var(--line-soft);}
+
+  .connector-layer{
+    position:fixed;
+    top:0;left:0;
+    width:100vw;height:100vh;
+    pointer-events:none;
+    z-index:590;
+    display:none;
+  }
+
+  #map{
+    height:100%;
+    width:100%;
+    background:var(--bg-0);
+  }
+
+  aside.detail{
+    border-left:1px solid var(--line);
+    background:var(--bg-1);
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+  .detail-header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    padding:16px 16px 10px;
+    flex-shrink:0;
+  }
+  .detail-header h2{margin:0;}
+  .janela-ativa-badge{
+    font-family:var(--mono);
+    font-size:9.5px;
+    letter-spacing:0.03em;
+    color:var(--text-2);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:3px 7px;
+    white-space:nowrap;
+    flex-shrink:0;
+  }
+  .janela-ativa-badge.is-projection{
+    color:#8B9CF7;
+    border-color:#8B9CF766;
+    background:#8B9CF71a;
+  }
+  #detail-panel{
+    flex:1;
+    overflow-y:auto;
+    padding:0 16px 16px;
+    transition:opacity 0.15s ease;
+  }
+  #detail-panel.panel-transitioning{opacity:0.4;}
+  .empty-state{
+    color:var(--text-2);
+    font-size:13px;
+    line-height:1.6;
+    padding-top:6px;
+  }
+  .detail-card h3{
+    font-size:16px;
+    margin:2px 0 2px;
+  }
+  .detail-card .meta{
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--text-2);
+    margin-bottom:14px;
+  }
+  .composite{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    padding:12px;
+    border:1px solid var(--glass-border);
+    border-radius:6px;
+    background:linear-gradient(160deg, var(--glass-bg), var(--bg-1));
+    backdrop-filter:blur(8px);
+    -webkit-backdrop-filter:blur(8px);
+    box-shadow:0 4px 14px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.03), 0 0 0 1px rgba(0,229,255,0.1);
+    margin-bottom:16px;
+  }
+  .composite .num{
+    font-family:var(--mono);
+    font-size:28px;
+    font-weight:600;
+  }
+  .composite .lbl{
+    font-size:11px;
+    color:var(--text-2);
+    text-transform:uppercase;
+    letter-spacing:0.06em;
+  }
+  .badge{
+    display:inline-block;
+    padding:2px 8px;
+    border-radius:3px;
+    font-family:var(--mono);
+    font-size:10px;
+    font-weight:600;
+    letter-spacing:0.04em;
+  }
+  /* Efeito pulsante suave reservado para tags de emergencia (nivel
+     CRITICO/VERMELHO) — um sinal funcional de urgencia, nao decorativo,
+     consistente com o anel pulsante ja usado nos marcadores do mapa. */
+  .badge-pulse{animation: badge-pulso 1.6s ease-in-out infinite;}
+  @keyframes badge-pulso{
+    0%,100%{box-shadow:0 0 0 0 currentColor;}
+    50%{box-shadow:0 0 8px 1px currentColor;}
+  }
+  .threat-row{
+    margin-bottom:12px;
+  }
+  .threat-row .t-head{
+    display:flex;
+    justify-content:space-between;
+    font-size:12px;
+    color:var(--text-1);
+    margin-bottom:4px;
+  }
+  .threat-row .t-score{
+    font-family:var(--mono);
+    color:var(--text-0);
+  }
+  .bar-track{
+    height:5px;
+    background:var(--line-soft);
+    border-radius:3px;
+    overflow:hidden;
+  }
+  .bar-fill{
+    height:100%;
+    border-radius:3px;
+  }
+  .threat-detail{
+    font-family:var(--mono);
+    font-size:10.5px;
+    color:var(--text-2);
+    margin-top:4px;
+    line-height:1.5;
+    word-break:break-word;
+  }
+
+  .alerts-strip{
+    border-top:1px solid var(--line);
+    background:var(--bg-1);
+    flex-shrink:0;
+    display:flex;
+    align-items:center;
+    padding:0 18px;
+    height:46px;
+    overflow-x:auto;
+    white-space:nowrap;
+    gap:10px;
+  }
+  .alerts-strip .none{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--text-2);
+  }
+  .alert-chip{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    padding:5px 10px;
+    border-radius:4px;
+    background:var(--bg-2);
+    border:1px solid var(--line);
+    font-size:12px;
+    flex-shrink:0;
+  }
+  .alert-chip-critico{
+    border-color:var(--chip-cor, var(--critico));
+    animation: badge-pulso 1.6s ease-in-out infinite;
+    color:var(--chip-cor, var(--critico));
+  }
+  .alert-chip .sev-dot{width:7px;height:7px;border-radius:50%;}
+  .alert-chip .r{color:var(--text-1);}
+  .alert-chip .r strong{color:var(--text-0);font-weight:600;}
+
+  /* Linha do tempo preditiva */
+  .timeline-bar{
+    border-top:1px solid var(--line);
+    background:var(--bg-1);
+    flex-shrink:0;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    padding:8px 18px;
+  }
+  .timeline-top-row{
+    display:flex;
+    align-items:center;
+    gap:14px;
+  }
+  .timeline-label{
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:0.06em;
+    color:var(--text-2);
+    font-weight:600;
+    flex-shrink:0;
+  }
+  .timeline-selector{
+    display:flex;
+    gap:4px;
+  }
+  .timeline-column{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:6px;
+    flex:1;
+    max-width:160px;
+  }
+  .timeline-btn{
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--text-1);
+    background:transparent;
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:5px 10px;
+    cursor:pointer;
+    width:100%;
+    transition:background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  }
+  .timeline-btn:hover{border-color:var(--text-2);color:var(--text-0);}
+  .timeline-btn.active{
+    background:var(--bg-2);
+    color:var(--text-0);
+    border-color:var(--text-0);
+  }
+  .timeline-btn:disabled{opacity:0.45;cursor:default;}
+  .timeline-marker{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:3px;
+    padding:4px 6px 6px;
+    border-radius:6px;
+    cursor:default;
+    min-height:38px;
+    justify-content:center;
+  }
+  .timeline-marker .ico{display:block;}
+  .timeline-marker .tm-label{
+    font-size:8.5px;
+    color:var(--text-2);
+    text-transform:uppercase;
+    letter-spacing:0.02em;
+    text-align:center;
+    line-height:1.2;
+  }
+  .timeline-status{
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--text-2);
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+
+  /* Popup tatico da linha do tempo: metricas que sustentam a acao
+     sugerida naquele horizonte, exibido ao passar o mouse sobre um
+     marcador tatico. */
+  #tactical-popup{
+    position:fixed;
+    display:none;
+    width:240px;
+    background:var(--glass-bg);
+    backdrop-filter:blur(8px);
+    -webkit-backdrop-filter:blur(8px);
+    border:1px solid var(--glass-border);
+    border-radius:8px;
+    padding:12px;
+    box-shadow:0 10px 30px rgba(0,0,0,0.45), 0 0 0 1px rgba(0,229,255,0.15);
+    z-index:600;
+    pointer-events:none;
+  }
+  #tactical-popup .tp-title{
+    font-size:12px;
+    font-weight:600;
+    color:var(--text-0);
+    margin-bottom:2px;
+  }
+  #tactical-popup .tp-subtitle{
+    font-size:10.5px;
+    color:var(--text-2);
+    margin-bottom:8px;
+  }
+
+  /* Micro-cards de metricas secundarias */
+  .metric-grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:6px;
+    margin-top:8px;
+  }
+  .metric-card{
+    background:var(--bg-1);
+    border:1px solid var(--glass-border);
+    border-radius:4px;
+    padding:5px 7px;
+  }
+  .metric-card.has-trend{
+    animation: metric-pulse 2.4s ease-in-out infinite;
+  }
+  @keyframes metric-pulse{
+    0%,100%{box-shadow:0 0 0 0 transparent;}
+    50%{box-shadow:0 0 5px 0 var(--pulse-color, transparent);}
+  }
+  .metric-trend{
+    display:inline-flex;
+    vertical-align:middle;
+    margin-left:4px;
+  }
+  .metric-trend .ico{display:block;}
+  .metric-card-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    gap:6px;
+    margin-bottom:4px;
+  }
+  .metric-label{
+    font-size:9px;
+    color:var(--text-2);
+    text-transform:uppercase;
+    letter-spacing:0.02em;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .metric-value{
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--text-0);
+    flex-shrink:0;
+    display:inline-flex;
+    align-items:center;
+  }
+  .metric-bar-track{
+    height:3px;
+    background:var(--line-soft);
+    border-radius:2px;
+    overflow:hidden;
+  }
+  .metric-bar-fill{
+    height:100%;
+    background:var(--text-2);
+    border-radius:2px;
+  }
+
+  /* Protocolo de Resposta Imediata */
+  .protocol-card{
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:12px;
+    margin-bottom:12px;
+    background:var(--bg-1);
+  }
+  .protocol-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom:10px;
+  }
+  .protocol-title{
+    font-size:12px;
+    font-weight:600;
+    letter-spacing:0.02em;
+    color:var(--text-0);
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+  }
+  .protocol-title .ico{display:block;}
+  .protocol-row{
+    display:flex;
+    justify-content:space-between;
+    gap:10px;
+    font-size:11.5px;
+    margin-bottom:6px;
+  }
+  .protocol-row-label{color:var(--text-2);}
+  .protocol-row-value{color:var(--text-0);font-family:var(--mono);text-align:right;}
+  .protocol-trigger{
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+    font-size:11.5px;
+    color:var(--text-0);
+    background:var(--bg-2);
+    border:1px solid var(--line-soft);
+    border-radius:4px;
+    padding:6px 8px;
+    margin:8px 0;
+  }
+  .protocol-actions{
+    margin:8px 0 0;
+    padding-left:16px;
+    font-size:12px;
+    color:var(--text-1);
+    line-height:1.6;
+  }
+  .protocol-actions li{margin-bottom:4px;}
+  .btn-protocolo-campo{
+    width:100%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:7px;
+    margin-bottom:16px;
+    padding:9px 10px;
+  }
+  .btn-protocolo-campo .ico{display:block;}
+
+  /* Bloco "Rotas de saida e alagamento" */
+  .rotas-card{
+    border:1px solid var(--glass-border);
+    border-radius:6px;
+    padding:12px;
+    margin-bottom:16px;
+    background:var(--glass-bg);
+    backdrop-filter:blur(8px);
+    -webkit-backdrop-filter:blur(8px);
+    box-shadow:0 0 0 1px rgba(0,229,255,0.1);
+  }
+  .rotas-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;}
+  .rotas-title{font-size:12px;font-weight:600;letter-spacing:0.02em;color:var(--text-0);}
+  .rotas-badge{font-family:var(--mono);font-size:9.5px;padding:2px 6px;border-radius:3px;border:1px solid var(--line);white-space:nowrap;}
+  .rotas-badge.real{color:var(--baixo);border-color:var(--baixo);}
+  .rotas-badge.sim{color:var(--moderado);border-color:var(--moderado);}
+  .rotas-badge.sem{color:var(--text-2);}
+  .rotas-sub{font-size:10px;color:var(--text-2);margin-bottom:10px;}
+  .rotas-linha{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:6px 0 2px;font-size:12px;}
+  .rotas-rotulo{color:var(--text-2);font-size:11px;flex-shrink:0;}
+  .rotas-valor{font-family:var(--mono);font-size:11.5px;text-align:right;color:var(--text-0);}
+  .rotas-corte .rotas-valor{color:var(--critico);}
+  .rotas-inconclusivo .rotas-valor,.rotas-indisponivel .rotas-valor{color:var(--moderado);}
+  .alag-ok{color:var(--text-0);}
+  .alag-parcial{color:var(--moderado);}
+  .alag-nao{color:var(--critico);}
+  .rotas-nota{font-size:10px;color:var(--text-2);line-height:1.5;margin:3px 0;}
+  .rotas-chips{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0 4px;}
+  .rotas-chip{font-family:var(--mono);font-size:10px;padding:2px 7px;border-radius:3px;border:1px solid var(--line);color:var(--text-2);}
+  .rotas-chip.corte{color:var(--critico);border-color:var(--critico);background:rgba(255,51,102,0.12);}
+  .rotas-aviso{
+    font-size:10.5px;line-height:1.5;color:var(--moderado);
+    border:1px solid rgba(255,183,3,0.4);border-radius:4px;padding:6px 8px;margin:8px 0;
+  }
+  .rotas-alerta-ponto{
+    font-size:11px;color:var(--critico);border:1px solid rgba(255,51,102,0.5);
+    border-radius:4px;padding:5px 8px;margin:6px 0;
+  }
+  .rotas-carregando{font-size:12px;color:var(--text-1);margin:6px 0;animation:pulse 1.6s ease-in-out infinite;}
+  .rotas-alerta{margin-top:10px;border-top:1px solid var(--line-soft);padding-top:8px;}
+  .rotas-alerta pre{
+    white-space:pre-wrap;font-family:var(--mono);font-size:10.5px;line-height:1.5;
+    color:var(--text-1);margin:6px 0;
+  }
+  .rotas-sms{font-family:var(--mono);font-size:10px;color:var(--text-2);line-height:1.5;word-break:break-word;}
+  .rotas-rodape{margin-top:10px;font-size:10px;color:var(--text-2);line-height:1.6;}
+  .rotas-btn{margin-top:8px;}
+  .rotas-rodape .rotas-btn{margin:0 0 0 4px;}
+
+  /* Cabecalho: nada flutua sobre ele. Os controles do modo offline vivem no slot dele (offline-ui.js);
+     em telas estreitas o subtitulo some e os itens da barra de status quebram de linha. */
+  .status-strip{flex-wrap:wrap;justify-content:flex-end;row-gap:6px;}
+  @media (max-width:1200px){ header .brand span, header .brand small{display:none;} }
+
+  ::-webkit-scrollbar{width:8px;height:8px;}
+  ::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px;}
+  ::-webkit-scrollbar-track{background:transparent;}
+
+  .leaflet-popup-content-wrapper{
+    background:var(--bg-2);
+    color:var(--text-0);
+    font-family:var(--sans);
+  }
+  .leaflet-popup-tip{background:var(--bg-2);}
+  .popup-title{font-weight:600;font-size:13px;margin-bottom:4px;}
+  .popup-score{font-family:var(--mono);font-size:12px;color:var(--text-1);}
+
+  .leaflet-control-layers{
+    background:var(--bg-2) !important;
+    color:var(--text-0);
+    border:1px solid var(--line) !important;
+    border-radius:6px !important;
+    box-shadow:0 4px 14px rgba(0,0,0,0.3) !important;
+    font-family:var(--sans);
+  }
+  .leaflet-control-layers-toggle{
+    filter:invert(1) brightness(1.8);
+  }
+  .leaflet-control-layers-expanded{
+    padding:10px 12px !important;
+    font-size:12.5px;
+  }
+  .leaflet-control-layers-separator{border-top:1px solid var(--line) !important;}
+  .leaflet-control-layers label{color:var(--text-0);}
+  .leaflet-bar a{
+    background:var(--bg-2) !important;
+    color:var(--text-0) !important;
+    border-color:var(--line) !important;
+  }
+  .leaflet-bar a:hover{background:#1E2D4E !important;}
+
+  @media (max-width: 900px){
+    main{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;}
+    nav.regions{display:none;}
+    aside.detail{border-left:none;border-top:1px solid var(--line);max-height:40vh;}
+    .detail-header{padding:12px 12px 8px;}
+    #detail-panel{padding:0 12px 12px;}
+    .timeline-bar{padding:8px 12px;}
+    .timeline-top-row{flex-wrap:wrap;}
+    .timeline-selector{flex-wrap:wrap;}
+    .timeline-column{max-width:none;min-width:70px;}
+    .timeline-status{display:none;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>A.I.GIS</h1>
+    <span>ARTIFICIAL INTELLIGENCE GLOBAL IMPACT SENTINEL</span>
+  </div>
+  <div class="status-strip">
+    <span id="region-count">carregando regioes</span>
+    <span><span class="dot pulse" id="live-dot"></span><span id="last-update">sincronizando</span></span>
+    <span id="aigis-offline-slot"></span>
+    <button class="btn-action" id="btn-run-once" onclick="dispararCicloCompleto()">Recalcular tudo agora</button>
+  </div>
+  <div id="progress-bar"></div>
+</header>
+
+<main>
+  <nav class="regions">
+    <h2>Regioes monitoradas</h2>
+    <div id="region-list"></div>
+    <div class="legend">
+      <span class="item"><span class="sw" style="background:var(--baixo)"></span>BAIXO</span>
+      <span class="item"><span class="sw" style="background:var(--moderado)"></span>MODERADO</span>
+      <span class="item"><span class="sw" style="background:var(--alto)"></span>ALTO</span>
+      <span class="item"><span class="sw" style="background:var(--critico)"></span>CRITICO</span>
+    </div>
+  </nav>
+
+  <div id="map"></div>
+
+  <aside class="detail">
+    <div class="detail-header">
+      <h2>Avaliacao da regiao</h2>
+      <span class="janela-ativa-badge" id="janela-ativa-badge">JANELA ATIVA: AGORA</span>
+    </div>
+    <div id="detail-panel">
+      <div class="empty-state">Selecione uma regiao no mapa ou na lista ao lado para ver a avaliacao de risco detalhada, com a janela de 24 a 72 horas por tipo de ameaca.</div>
+    </div>
+  </aside>
+</main>
+
+<div class="timeline-bar">
+  <div class="timeline-top-row">
+    <span class="timeline-label">Linha de Decisao Ramificada</span>
+    <button class="btn-action" id="btn-timeline-load" onclick="carregarLinhaDoTempo()">Atualizar previsao temporal</button>
+    <span class="timeline-status" id="timeline-status">clique em um horizonte abaixo para projetar o risco futuro</span>
+  </div>
+  <div class="timeline-selector" id="timeline-selector">
+    <div class="timeline-column">
+      <button class="timeline-btn active" data-horizonte="0" onclick="selecionarHorizonteComCarga(0)">Agora</button>
+      <div class="timeline-marker" data-horizonte-marker="0"></div>
+    </div>
+    <div class="timeline-column">
+      <button class="timeline-btn" data-horizonte="12" onclick="selecionarHorizonteComCarga(12)">+12h</button>
+      <div class="timeline-marker" data-horizonte-marker="12"></div>
+    </div>
+    <div class="timeline-column">
+      <button class="timeline-btn" data-horizonte="24" onclick="selecionarHorizonteComCarga(24)">+24h</button>
+      <div class="timeline-marker" data-horizonte-marker="24"></div>
+    </div>
+    <div class="timeline-column">
+      <button class="timeline-btn" data-horizonte="48" onclick="selecionarHorizonteComCarga(48)">+48h</button>
+      <div class="timeline-marker" data-horizonte-marker="48"></div>
+    </div>
+    <div class="timeline-column">
+      <button class="timeline-btn" data-horizonte="72" onclick="selecionarHorizonteComCarga(72)">+72h</button>
+      <div class="timeline-marker" data-horizonte-marker="72"></div>
+    </div>
+  </div>
+</div>
+
+<div id="tactical-popup"></div>
+
+<div class="alerts-strip" id="alerts-strip">
+  <span class="none">nenhum alerta ativo no momento</span>
+</div>
+
+<!-- Modo desconectado: carregados ANTES do Leaflet e sem depender dele, para
+     continuarem operando mesmo se o mapa falhar ao carregar sem rede. -->
+<script src="/offline-engine.js"></script>
+<script src="/offline-ui.js"></script>
+<!-- Bloco "Rotas de saida e alagamento" do painel lateral (sem dependencia do Leaflet). -->
+<script src="/rotas-ui.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<script>
+// -------------------------------------------------------------------
+// Biblioteca de icones (SVG vetorial, tracado simples, currentColor).
+// Nenhum emoji em nenhum lugar do sistema — todo icone aqui e desenhado
+// como um glifo de linha minimalista, consistente com o restante da
+// identidade visual do painel.
+// -------------------------------------------------------------------
+const ICONES = {
+  // Ameacas (usados nos cartoes de regiao e nos micro-marcadores)
+  enchente: '<path d="M2 15c1.5-1.5 3-1.5 4.5 0s3 1.5 4.5 0 3-1.5 4.5 0 3 1.5 4.5 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M2 19c1.5-1.5 3-1.5 4.5 0s3 1.5 4.5 0 3-1.5 4.5 0 3 1.5 4.5 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="0.6"/><path d="M12 3v8M12 11l-3-3M12 11l3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  tempestade: '<path d="M6 14a4 4 0 0 1 .5-7.96A5.5 5.5 0 0 1 17 8a4 4 0 0 1-1 7.9H7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 17l-2 4M15 17l-2 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  onda_de_calor: '<circle cx="12" cy="9" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 1.5v2M4.9 4.9l1.4 1.4M19.1 4.9l-1.4 1.4M12 20v2M6 20h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  seca: '<path d="M12 3c2.5 3 4 5.5 4 8a4 4 0 1 1-8 0c0-2.5 1.5-5 4-8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 20l3-3M20 20l-3-3M9 20l1.5-1.5M15 20l-1.5-1.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
+  incendio: '<path d="M12 2c1 3-2 4-2 7a2 2 0 0 0 4 0c1 1 1.5 2.5 1.5 4a4.5 4.5 0 1 1-9 0C6.5 8 9 6 12 2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+  sismo_replica: '<circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.7"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.4"/>',
+  // Acoes taticas (marcadores da linha de decisao ramificada)
+  evacuacao: '<path d="M12 2l7 4v6c0 5-3.2 8-7 10-3.8-2-7-5-7-10V6l7-4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 8v5M12 16h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  suprimentos: '<path d="M3 8l9-4 9 4-9 4-9-4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 8v8l9 4 9-4V8M12 12v8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+  monitoramento: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/>',
+  rotina: '<path d="M4 12l5 5L20 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  // Tendencia (setas de variacao de metrica)
+  tendencia_subida: '<path d="M4 16l6-6 4 4 6-8M14 6h6v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  tendencia_descida: '<path d="M4 8l6 6 4-4 6 8M14 18h6v-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  tendencia_estavel: '<path d="M4 12h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  // Utilitarios de UI
+  protocolo: '<path d="M6 3h9l4 4v14H6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14 3v5h5M9 12h6M9 15.5h6M9 8.5h2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'
+};
+
+function icone(nome, tamanho){
+  const conteudo = ICONES[nome] || ICONES.monitoramento;
+  const t = tamanho || 16;
+  return `<svg class="ico" width="${t}" height="${t}" viewBox="0 0 24 24" aria-hidden="true">${conteudo}</svg>`;
+}
+
+const NIVEL_COR = {
+  BAIXO: 'var(--baixo)',
+  MODERADO: 'var(--moderado)',
+  ALTO: 'var(--alto)',
+  CRITICO: 'var(--critico)'
+};
+const NIVEL_COR_HEX = {
+  BAIXO: '#00f59b',
+  MODERADO: '#ffb703',
+  ALTO: '#ff7a1a',
+  CRITICO: '#ff3366'
+};
+const NOME_AMEACA = {
+  enchente: 'Enchente / Inundacao',
+  tempestade: 'Tempestade Severa / Ciclone',
+  onda_de_calor: 'Onda de Calor',
+  seca: 'Seca',
+  incendio: 'Incendio Florestal',
+  sismo_replica: 'Replica Sismica'
+};
+
+// Acao tatica generica associada a cada nivel operacional (VERDE/AMARELO/
+// LARANJA/VERMELHO), usada na "Linha de Decisao Ramificada": deriva sempre
+// do protocolo tatico ja calculado pelo backend (aigis/tactical.py) para
+// aquele horizonte — nunca um valor decorativo fixo.
+const ACAO_POR_NIVEL_OPERACIONAL = {
+  VERMELHO: { label: 'Gatilho de Evacuacao', icone: 'evacuacao' },
+  LARANJA:  { label: 'Envio de Suprimentos', icone: 'suprimentos' },
+  AMARELO:  { label: 'Monitoramento Reforcado', icone: 'monitoramento' },
+  VERDE:    { label: 'Rotina', icone: 'rotina' }
+};
+
+const map = L.map('map', { zoomControl: true, worldCopyJump: true, minZoom: 2 }).setView([10, 0], 2);
+map.setMaxBounds([[-90, -220], [90, 220]]);
+
+// ---------------------------------------------------------------------
+// Camadas de mapa (LayerControl). Nenhuma delas exige chave de API:
+//
+// - "Escuro (padrao)": Esri World Dark Gray Base — canvas escuro estavel,
+//   gratuito, sem marca d'agua de "API KEY REQUIRED" (o problema relatado
+//   com o nivel gratuito antigo da CARTO). E a camada inicial.
+// - "Satelite": Esri World Imagery.
+// - "Luzes noturnas (NASA)": NASA GIBS VIIRS City Lights — imagem real de
+//   luzes noturnas, util para correlacionar densidade de infraestrutura
+//   com o impacto potencial de um evento. Resolucao nativa ate zoom 8; o
+//   Leaflet reamplia acima disso.
+// - "CARTO Voyager": so aparece na lista se uma chave for configurada em
+//   AIGIS_CARTO_API_KEY (ver GET /config) — adicionada dinamicamente.
+//
+// Se a camada ativa falhar ao carregar um tile, o mapa troca sozinho para
+// OpenStreetMap padrao como ultimo recurso, para nunca ficar em branco.
+// ---------------------------------------------------------------------
+
+const camadaEscura = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+  { attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ', maxZoom: 16 }
+);
+const camadaSatelite = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  { attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics', maxZoom: 18 }
+);
+const camadaLuzesNoturnas = L.tileLayer(
+  'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_CityLights_2012/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpg',
+  { attribution: 'Imagery courtesy NASA EOSDIS GIBS (VIIRS City Lights 2012)', maxZoom: 8, maxNativeZoom: 8 }
+);
+const camadaReserva = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors',
+  maxZoom: 19
+});
+
+function instalarFallback(camada, nomeCamada){
+  let jaTrocou = false;
+  camada.on('tileerror', () => {
+    if(jaTrocou || !map.hasLayer(camada)) return;
+    jaTrocou = true;
+    console.warn(`Camada "${nomeCamada}" indisponivel; usando OpenStreetMap padrao como reserva.`);
+    map.removeLayer(camada);
+    camadaReserva.addTo(map);
+  });
+}
+instalarFallback(camadaEscura, 'Escuro (padrao)');
+instalarFallback(camadaSatelite, 'Satelite');
+instalarFallback(camadaLuzesNoturnas, 'Luzes noturnas (NASA)');
+
+camadaEscura.addTo(map);
+
+const camadasBase = {
+  'Escuro (padrao)': camadaEscura,
+  'Satelite': camadaSatelite,
+  'Luzes noturnas (NASA)': camadaLuzesNoturnas
+};
+const camadasSobrepostas = {};
+const controleCamadas = L.control.layers(camadasBase, camadasSobrepostas, { collapsed: true }).addTo(map);
+
+// Camada de mapa de calor de risco (overlay): construida a partir do
+// escore composto de cada regiao ja carregada — nao e imagem de satelite
+// de focos de incendio, e sim uma visualizacao de concentracao do proprio
+// risco calculado pelo sistema. Populada por atualizarCamadaDeCalor(),
+// chamada sempre que uma avaliacao de regiao muda.
+let camadaCalor = null;
+if(typeof L.heatLayer === 'function'){
+  camadaCalor = L.heatLayer([], { radius: 34, blur: 26, maxZoom: 6, max: 1.0 });
+  controleCamadas.addOverlay(camadaCalor, 'Mapa de calor de risco');
+}
+
+function atualizarCamadaDeCalor(){
+  if(!camadaCalor) return;
+  const pontos = regioes
+    .map(regiao => {
+      const avaliacao = obterAvaliacaoParaExibicao(regiao.id);
+      if(!avaliacao) return null;
+      return [regiao.latitude, regiao.longitude, Math.max(0.05, avaliacao.escore_composto / 100)];
+    })
+    .filter(Boolean);
+  camadaCalor.setLatLngs(pontos);
+}
+
+// Se uma chave CARTO estiver configurada (GET /config), adiciona o estilo
+// Voyager como opcao extra no seletor de camadas, sem substituir a camada
+// padrao — o usuario escolhe se quer usa-lo.
+function adicionarCamadaCartoComChave(chaveCarto){
+  const camadaCarto = L.tileLayer(
+    `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${chaveCarto}`,
+    {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, &copy; <a href="https://carto.com/attributions">CARTO</a>',
+      subdomains: 'abcd',
+      maxZoom: 20
+    }
+  );
+  instalarFallback(camadaCarto, 'CARTO Voyager');
+  controleCamadas.addBaseLayer(camadaCarto, 'CARTO Voyager');
+}
+
+let regioes = [];
+let avaliacoesPorRegiao = {};
+let marcadores = {};
+let regiaoSelecionada = null;
+
+// ---------------------------------------------------------------------
+// Linha do tempo preditiva (timeline). horizonteAtual = 0 significa
+// "Agora" (dados ao vivo, via WebSocket/polling normal). Selecionar outro
+// horizonte passa a exibir a previsao cacheada em trajetoriaPorRegiao,
+// sem nenhuma chamada de rede adicional por mudanca de horizonte.
+// ---------------------------------------------------------------------
+let horizonteAtual = 0;
+let trajetoriaPorRegiao = {};
+
+// Bloco "Rotas de saida e alagamento": sob demanda (a primeira analise de uma regiao monta a
+// malha viaria e pode levar de segundos a minutos). Se rotas-ui.js nao carregar, o painel
+// funciona normalmente, so sem o bloco.
+const rotasUI = window.AIGIS_ROTAS_UI
+  ? window.AIGIS_ROTAS_UI.criarGerenciador({
+      fetchFn: (url, opcoes) => fetch(url, opcoes),
+      aoMudar: (id) => { if(id === regiaoSelecionada){ renderizarPainelDetalhe(id); } }
+    })
+  : null;
+
+function blocoRotasHtml(regionId){
+  return rotasUI
+    ? window.AIGIS_ROTAS_UI.renderizarBlocoRotas(rotasUI.obter(regionId), { regionId: regionId, agora: Date.now() })
+    : '';
+}
+
+function obterAvaliacaoParaExibicao(regionId){
+  if(horizonteAtual !== 0){
+    const trajetoria = trajetoriaPorRegiao[regionId];
+    if(trajetoria && trajetoria[horizonteAtual]){
+      return trajetoria[horizonteAtual];
+    }
+  }
+  return avaliacoesPorRegiao[regionId] || null;
+}
+
+// Variante usada pelo painel de detalhe (diferente da usada pelos
+// marcadores do mapa, acima): quando um horizonte diferente de "Agora"
+// esta selecionado mas NAO ha projecao calculada para esta regiao nesse
+// horizonte especifico, retorna `undefined` em vez de cair de volta para
+// os dados de "agora" — o painel trata esse caso com uma mensagem clara,
+// em vez de mostrar silenciosamente um valor que nao corresponde ao
+// horizonte que o usuario selecionou.
+function obterAvaliacaoParaPainel(regionId){
+  if(horizonteAtual !== 0){
+    const trajetoria = trajetoriaPorRegiao[regionId];
+    if(trajetoria && trajetoria[horizonteAtual]){
+      return trajetoria[horizonteAtual];
+    }
+    return undefined;
+  }
+  return avaliacoesPorRegiao[regionId] || null;
+}
+
+function atualizarBadgeJanelaAtiva(){
+  const badge = document.getElementById('janela-ativa-badge');
+  if(!badge) return;
+  if(horizonteAtual === 0){
+    badge.textContent = 'JANELA ATIVA: AGORA';
+    badge.classList.remove('is-projection');
+  }else{
+    badge.textContent = `JANELA ATIVA: PROJECAO +${horizonteAtual}H`;
+    badge.classList.add('is-projection');
+  }
+}
+
+function corPorNivel(nivel){
+  return NIVEL_COR_HEX[nivel] || '#6B7A9C';
+}
+
+function criarMarcador(regiao){
+  const marcador = L.circleMarker([regiao.latitude, regiao.longitude], {
+    radius: 7,
+    color: '#0A1120',
+    weight: 1.5,
+    fillColor: '#6B7A9C',
+    fillOpacity: 0.9
+  }).addTo(map);
+  marcador.bindPopup(`<div class="popup-title">${regiao.nome}</div><div class="popup-score">aguardando avaliacao</div>`);
+  marcador.on('click', () => selecionarRegiao(regiao.id));
+  return marcador;
+}
+
+function raioPorEscore(escore){
+  // Escala o raio do marcador com a severidade, para que uma regiao em
+  // estado critico se destaque visualmente no mapa, alem da cor.
+  return 6 + (escore / 100) * 8;
+}
+
+const aneisCriticos = {};
+
+function atualizarAnelCritico(regionId, ativo){
+  const marcador = marcadores[regionId];
+  if(!marcador) return;
+  if(ativo && !aneisCriticos[regionId]){
+    const anel = L.circleMarker(marcador.getLatLng(), {
+      radius: 16,
+      color: 'transparent',
+      fillColor: NIVEL_COR_HEX.CRITICO,
+      fillOpacity: 0.3,
+      interactive: false,
+      className: 'anel-critico'
+    }).addTo(map);
+    anel.bringToBack();
+    aneisCriticos[regionId] = anel;
+  }else if(!ativo && aneisCriticos[regionId]){
+    map.removeLayer(aneisCriticos[regionId]);
+    delete aneisCriticos[regionId];
+  }else if(ativo && aneisCriticos[regionId]){
+    aneisCriticos[regionId].setLatLng(marcador.getLatLng());
+  }
+}
+
+function atualizarMarcador(regionId){
+  const marcador = marcadores[regionId];
+  const avaliacao = obterAvaliacaoParaExibicao(regionId);
+  if(!marcador) return;
+  if(avaliacao){
+    const cor = corPorNivel(avaliacao.nivel_geral);
+    marcador.setStyle({ fillColor: cor, radius: raioPorEscore(avaliacao.escore_composto) });
+    marcador.setPopupContent(
+      `<div class="popup-title">${avaliacao.region_nome}</div>` +
+      `<div class="popup-score">escore ${avaliacao.escore_composto} — ${avaliacao.nivel_geral}</div>`
+    );
+    // O anel pulsante ao redor do marcador e um sinal funcional de
+    // urgencia — nao decorativo — reservado apenas para regioes em estado
+    // CRITICO, para que a atencao do observador va direto ao que precisa
+    // de resposta imediata, mesmo em um mapa com varias dezenas de pontos.
+    atualizarAnelCritico(regionId, avaliacao.nivel_geral === 'CRITICO');
+  }
+}
+
+function obterAmeacaDominante(avaliacao){
+  if(!avaliacao || !avaliacao.ameacas) return null;
+  const entradas = Object.entries(avaliacao.ameacas);
+  if(entradas.length === 0) return null;
+  const [tipo, dado] = entradas.reduce((a, b) => (b[1].escore > a[1].escore ? b : a));
+  return { tipo, nome: NOME_AMEACA[tipo] || tipo, escore: dado.escore };
+}
+
+function renderizarListaRegioes(){
+  const container = document.getElementById('region-list');
+  container.innerHTML = '';
+  regioes.forEach(regiao => {
+    const avaliacao = obterAvaliacaoParaExibicao(regiao.id);
+    const nivel = avaliacao ? avaliacao.nivel_geral : null;
+    const cor = nivel ? corPorNivel(nivel) : '#3A4A6E';
+    const escoreTexto = avaliacao ? avaliacao.escore_composto.toFixed(1) : '--';
+    const escoreLargura = avaliacao ? Math.max(2, Math.min(100, avaliacao.escore_composto)) : 0;
+    const dominante = obterAmeacaDominante(avaliacao);
+
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.className = 'region-card' + (regiao.id === regiaoSelecionada ? ' active' : '');
+    botao.dataset.regionId = regiao.id;
+    botao.innerHTML =
+      `<div class="rc-head"><span class="rc-dot" style="background:${cor}"></span><span class="rc-name">${regiao.nome}</span></div>` +
+      `<div class="rc-gauge-row">` +
+      `<span class="rc-icon" style="color:${cor}">${dominante ? icone(dominante.tipo, 15) : icone('monitoramento', 15)}</span>` +
+      `<div class="rc-gauge-track"><div class="rc-gauge-fill" style="width:${escoreLargura}%;background:${cor}"></div></div>` +
+      `<span class="rc-score" style="color:${cor}">${escoreTexto}</span>` +
+      `</div>` +
+      (dominante ? `<div class="rc-threat-label">${dominante.nome}</div>` : '');
+
+    botao.addEventListener('click', () => selecionarRegiao(regiao.id));
+    botao.addEventListener('mouseenter', () => mostrarHolograma(botao, regiao, avaliacao, dominante));
+    botao.addEventListener('mouseleave', () => esconderHolograma());
+    container.appendChild(botao);
+  });
+}
+
+// ---------------------------------------------------------------------
+// Historico por regiao (cache local) + painel holografico com
+// comparativo de 7 dias, exibido ao passar o mouse sobre um cartao.
+// ---------------------------------------------------------------------
+
+let historicoPorRegiao = {};
+
+async function buscarHistoricoRegiao(regionId){
+  if(historicoPorRegiao[regionId]) return historicoPorRegiao[regionId];
+  try{
+    const resposta = await fetch(`/risk-history/${regionId}?limite=500`);
+    if(!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+    const linhas = await resposta.json();
+    historicoPorRegiao[regionId] = linhas;
+    return linhas;
+  }catch(erro){
+    console.warn('Falha ao buscar historico da regiao', regionId, erro);
+    return [];
+  }
+}
+
+function resumoUltimosDias(historico, dias){
+  const agora = Date.now();
+  const janelaMs = dias * 24 * 60 * 60 * 1000;
+  const recentes = historico.filter(item => {
+    const t = new Date(item.avaliado_em).getTime();
+    return !isNaN(t) && (agora - t) <= janelaMs;
+  });
+  if(recentes.length === 0) return null;
+  const media = recentes.reduce((soma, item) => soma + item.escore_composto, 0) / recentes.length;
+  return { media, amostras: recentes.length };
+}
+
+async function mostrarHolograma(elementoCartao, regiao, avaliacao, dominante){
+  const painel = document.getElementById('hologram-panel');
+  const cor = avaliacao ? corPorNivel(avaliacao.nivel_geral) : '#3A4A6E';
+
+  const rect = elementoCartao.getBoundingClientRect();
+  painel.style.left = `${rect.right + 18}px`;
+  painel.style.top = `${Math.max(10, rect.top - 10)}px`;
+  painel.style.display = 'block';
+
+  painel.innerHTML =
+    `<div class="hp-icon" style="background:${cor}22;color:${cor}">${icone(dominante ? dominante.tipo : 'monitoramento', 26)}</div>` +
+    `<div class="hp-title">${regiao.nome}</div>` +
+    `<div class="hp-subtitle">${dominante ? dominante.nome : 'sem ameaca dominante'}${avaliacao ? ' — escore ' + avaliacao.escore_composto.toFixed(1) : ''}</div>` +
+    `<div class="hp-empty">carregando comparativo de 7 dias...</div>`;
+
+  desenharConector(elementoCartao, painel, cor);
+
+  const historico = await buscarHistoricoRegiao(regiao.id);
+  // Evita sobrescrever se o usuario ja tirou o mouse do cartao (o painel
+  // some, mas a busca assincrona pode terminar depois disso).
+  if(painel.style.display === 'none') return;
+
+  const resumo7d = resumoUltimosDias(historico, 7);
+  const tabela = document.querySelector('#hologram-panel .hp-empty');
+  if(!tabela) return;
+
+  if(!resumo7d){
+    tabela.outerHTML = `<div class="hp-empty">historico insuficiente para comparativo de 7 dias</div>`;
+    return;
+  }
+  const escoreAtual = avaliacao ? avaliacao.escore_composto : null;
+  tabela.outerHTML =
+    `<div class="hp-table">` +
+    `<div class="hp-cell"><span class="hp-cell-label">Agora</span><span class="hp-cell-value">${escoreAtual !== null ? escoreAtual.toFixed(1) : '--'}</span></div>` +
+    `<div class="hp-cell"><span class="hp-cell-label">Media 7 dias</span><span class="hp-cell-value">${resumo7d.media.toFixed(1)}</span></div>` +
+    `</div>` +
+    `<div class="hp-subtitle" style="margin:6px 0 0;">${resumo7d.amostras} leitura(s) nos ultimos 7 dias</div>`;
+}
+
+function esconderHolograma(){
+  document.getElementById('hologram-panel').style.display = 'none';
+  limparConector();
+}
+
+// ---------------------------------------------------------------------
+// Camada conectora (linha pontilhada entre um elemento de origem e um de
+// destino), reutilizada pelo holograma dos cartoes de regiao e pelo popup
+// tatico da linha do tempo.
+// ---------------------------------------------------------------------
+
+function desenharConector(elementoOrigem, elementoDestino, cor){
+  const svg = document.getElementById('connector-layer');
+  svg.innerHTML = '';
+  const r1 = elementoOrigem.getBoundingClientRect();
+  const r2 = elementoDestino.getBoundingClientRect();
+  const x1 = r1.right, y1 = r1.top + r1.height / 2;
+  const x2 = r2.left, y2 = r2.top + r2.height / 2;
+  const meioX = (x1 + x2) / 2;
+  const caminho = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  caminho.setAttribute('d', `M${x1},${y1} C${meioX},${y1} ${meioX},${y2} ${x2},${y2}`);
+  caminho.setAttribute('stroke', cor || 'var(--text-2)');
+  caminho.setAttribute('stroke-width', '1.5');
+  caminho.setAttribute('stroke-dasharray', '4 4');
+  caminho.setAttribute('fill', 'none');
+  caminho.setAttribute('opacity', '0.75');
+  svg.appendChild(caminho);
+  svg.style.display = 'block';
+}
+
+function limparConector(){
+  const svg = document.getElementById('connector-layer');
+  svg.style.display = 'none';
+  svg.innerHTML = '';
+}
+
+
+const METRICA_REF = {
+  precipitacao_72h_mm: { label: 'Precipitacao (72h)', unit: 'mm', max: 150 },
+  saturacao_solo_pct: { label: 'Saturacao do solo', unit: '%', max: 100 },
+  percentil_vazao_pct: { label: 'Percentil de vazao', unit: '%', max: 100 },
+  rajada_vento_kmh: { label: 'Rajada de vento', unit: 'km/h', max: 150 },
+  queda_pressao_hpa: { label: 'Queda de pressao (24h)', unit: 'hPa', max: 15 },
+  cape_max_jkg: { label: 'CAPE maximo', unit: 'J/kg', max: 3000 },
+  temperatura_max_c: { label: 'Temperatura maxima', unit: 'C', max: 45 },
+  percentil_90_historico_c: { label: 'Percentil 90 historico', unit: 'C', max: 45 },
+  excedente_p90_c: { label: 'Excedente sobre P90', unit: 'C', max: 5 },
+  umidade_relativa_pct: { label: 'Umidade relativa', unit: '%', max: 100 },
+  precipitacao_30d_mm: { label: 'Precipitacao (30d)', unit: 'mm', max: 200 },
+  media_historica_30d_mm: { label: 'Media historica (30d)', unit: 'mm', max: 200 },
+  deficit_pct: { label: 'Deficit de chuva', unit: '%', max: 100 },
+  temperatura_c: { label: 'Temperatura', unit: 'C', max: 45 },
+  vento_kmh: { label: 'Vento', unit: 'km/h', max: 60 },
+  magnitude_principal: { label: 'Magnitude do evento', unit: 'Mw', max: 9 },
+  horas_desde_evento: { label: 'Horas desde o evento', unit: 'h', max: 72 },
+  distancia_km: { label: 'Distancia do epicentro', unit: 'km', max: 500 },
+  raio_influencia_km: { label: 'Raio de influencia', unit: 'km', max: 300 }
+};
+
+function renderizarMetricas(metricas, tendencias, tipoAmeaca){
+  const entradas = Object.entries(metricas || {}).filter(([, v]) => v !== null && v !== undefined);
+  if(entradas.length === 0) return '';
+  const cards = entradas.map(([chave, valor]) => {
+    const ref = METRICA_REF[chave] || { label: chave, unit: '', max: 100 };
+    const largura = Math.max(2, Math.min(100, (Math.abs(valor) / ref.max) * 100));
+
+    const chaveTendencia = tipoAmeaca ? `${tipoAmeaca}.${chave}` : null;
+    const tendencia = (chaveTendencia && tendencias) ? tendencias[chaveTendencia] : null;
+    let setaHtml = '';
+    let estiloCard = '';
+    let classeCard = 'metric-card';
+    if(tendencia){
+      const iconeTendencia = tendencia.direcao === 'subida' ? 'tendencia_subida'
+        : tendencia.direcao === 'descida' ? 'tendencia_descida' : 'tendencia_estavel';
+      const magnitudePct = Math.abs(tendencia.delta) / Math.max(1, ref.max) * 100;
+      const corPulso = magnitudePct >= 15 ? NIVEL_COR_HEX.CRITICO : magnitudePct >= 5 ? NIVEL_COR_HEX.MODERADO : NIVEL_COR_HEX.BAIXO;
+      setaHtml = `<span class="metric-trend" style="color:${corPulso}" title="variacao desde a leitura anterior: ${tendencia.delta > 0 ? '+' : ''}${tendencia.delta.toFixed(1)}${ref.unit}">${icone(iconeTendencia, 11)}</span>`;
+      estiloCard = `border-color:${corPulso}66;--pulse-color:${corPulso};`;
+      classeCard += ' has-trend';
+    }
+
+    return `
+      <div class="${classeCard}" style="${estiloCard}">
+        <div class="metric-card-head">
+          <span class="metric-label">${ref.label}</span>
+          <span class="metric-value">${valor}${ref.unit}${setaHtml}</span>
+        </div>
+        <div class="metric-bar-track"><div class="metric-bar-fill" style="width:${largura}%"></div></div>
+      </div>`;
+  }).join('');
+  return `<div class="metric-grid">${cards}</div>`;
+}
+
+function calcularTendenciasMetricas(historico){
+  const tendencias = {};
+  if(!historico || historico.length < 2) return tendencias;
+  const atual = historico[0].detalhes && historico[0].detalhes.ameacas;
+  const anterior = historico[1].detalhes && historico[1].detalhes.ameacas;
+  if(!atual || !anterior) return tendencias;
+  Object.entries(atual).forEach(([tipo, dadoAtual]) => {
+    const dadoAnterior = anterior[tipo];
+    if(!dadoAnterior) return;
+    Object.entries(dadoAtual.metricas || {}).forEach(([chave, valorAtual]) => {
+      const valorAnterior = dadoAnterior.metricas ? dadoAnterior.metricas[chave] : undefined;
+      if(valorAtual === null || valorAtual === undefined || valorAnterior === null || valorAnterior === undefined) return;
+      const delta = valorAtual - valorAnterior;
+      tendencias[`${tipo}.${chave}`] = {
+        delta,
+        direcao: Math.abs(delta) < 0.05 ? 'estavel' : (delta > 0 ? 'subida' : 'descida')
+      };
+    });
+  });
+  return tendencias;
+}
+
+function calcularProximoGatilho(regionId, avaliacaoAgora){
+  const nivelAgora = avaliacaoAgora.protocolo_resposta ? avaliacaoAgora.protocolo_resposta.nivel_operacional : null;
+  if(nivelAgora === 'LARANJA' || nivelAgora === 'VERMELHO'){
+    return 'Situacao critica ja ativa agora — ver acoes recomendadas abaixo.';
+  }
+  const trajetoria = trajetoriaPorRegiao[regionId];
+  if(!trajetoria){
+    return 'Carregue a linha do tempo preditiva (abaixo do mapa) para projetar o proximo gatilho critico.';
+  }
+  for(const h of [12, 24, 48, 72]){
+    const av = trajetoria[h];
+    if(av && av.protocolo_resposta && (av.protocolo_resposta.nivel_operacional === 'LARANJA' || av.protocolo_resposta.nivel_operacional === 'VERMELHO')){
+      const dominante = obterAmeacaDominante(av);
+      return `${dominante ? dominante.nome : 'Ameaca dominante'} projetada para nivel ${av.protocolo_resposta.nivel_operacional} em +${h}h.`;
+    }
+  }
+  return 'Nenhum gatilho critico projetado nas proximas 72h, com base nos dados atuais.';
+}
+
+function renderizarProtocolo(protocolo, proximoGatilhoTexto){
+  if(!protocolo) return '';
+  const cor = protocolo.cor || 'var(--text-2)';
+  const ameaca = protocolo.ameaca_principal;
+  const janela = protocolo.janela_critica_horas || [24, 72];
+  const acoesHtml = (protocolo.acoes_recomendadas || [])
+    .map(acao => `<li>${acao}</li>`).join('');
+
+  return `
+    <div class="protocol-card" style="border-color:${cor}66;">
+      <div class="protocol-head">
+        <span class="protocol-title">${icone('protocolo', 14)} Protocolo de Resposta Imediata</span>
+        <span class="badge${protocolo.nivel_operacional === 'VERMELHO' ? ' badge-pulse' : ''}" style="background:${cor}22;color:${cor};border:1px solid ${cor}">${protocolo.nivel_operacional}</span>
+      </div>
+      ${ameaca ? `
+      <div class="protocol-row">
+        <span class="protocol-row-label">Vetor de ameaca principal</span>
+        <span class="protocol-row-value">${ameaca.nome} (${ameaca.escore.toFixed ? ameaca.escore.toFixed(1) : ameaca.escore})</span>
+      </div>
+      <div class="protocol-row">
+        <span class="protocol-row-label">Janela critica de impacto</span>
+        <span class="protocol-row-value">${janela[0]}-${janela[1]}h</span>
+      </div>` : ''}
+      ${proximoGatilhoTexto ? `
+      <div class="protocol-trigger">
+        <span class="protocol-row-label">Proximo gatilho critico</span>
+        <span>${proximoGatilhoTexto}</span>
+      </div>` : ''}
+      <ul class="protocol-actions">${acoesHtml}</ul>
+    </div>`;
+}
+
+let _tokenRenderPainel = 0;
+
+async function renderizarPainelDetalhe(regionId){
+  const tokenAtual = ++_tokenRenderPainel;
+  const regiao = regioes.find(r => r.id === regionId);
+  const avaliacao = obterAvaliacaoParaPainel(regionId);
+  const painel = document.getElementById('detail-panel');
+  painel.classList.add('panel-transitioning');
+
+  if(!regiao){
+    painel.innerHTML = '<div class="empty-state">Regiao nao encontrada.</div>';
+    requestAnimationFrame(() => painel.classList.remove('panel-transitioning'));
+    return;
+  }
+
+  // Horizonte diferente de "Agora" foi solicitado, mas nao ha projecao
+  // calculada para ESTA regiao nesse horizonte — nunca cai de volta para
+  // os dados de "agora" silenciosamente, pois isso e exatamente o que
+  // antes parecia "o painel nao atualiza ao trocar de horizonte".
+  if(avaliacao === undefined){
+    painel.innerHTML =
+      `<div class="detail-card"><h3>${regiao.nome}</h3>` +
+      `<div class="meta">${regiao.pais || ''} · janela solicitada +${horizonteAtual}h</div>` +
+      `<div class="empty-state">Nenhuma projecao de +${horizonteAtual}h disponivel para esta regiao no momento. ` +
+      `As fontes de dados meteorologicos podem estar temporariamente indisponiveis para este horizonte. ` +
+      `Tente "Atualizar previsao temporal" novamente em alguns instantes.</div></div>`;
+    requestAnimationFrame(() => painel.classList.remove('panel-transitioning'));
+    return;
+  }
+
+  if(!avaliacao){
+    painel.innerHTML =
+      `<div class="detail-card"><h3>${regiao.nome}</h3>` +
+      `<div class="meta">${regiao.pais || ''} · ${regiao.latitude.toFixed(2)}, ${regiao.longitude.toFixed(2)}</div>` +
+      '<div class="empty-state">Calculando avaliacao ao vivo a partir das fontes de dados publicas...</div></div>';
+    requestAnimationFrame(() => painel.classList.remove('panel-transitioning'));
+    return;
+  }
+
+  // Historico para as setas de tendencia por metrica (compara a leitura
+  // mais recente com a anterior). Melhor esforco: se falhar ou nao houver
+  // historico suficiente, os cartoes de metrica simplesmente nao mostram
+  // seta, sem quebrar o restante do painel.
+  const historico = await buscarHistoricoRegiao(regionId);
+  if(tokenAtual !== _tokenRenderPainel) return; // usuario ja trocou de regiao
+  const tendencias = calcularTendenciasMetricas(historico);
+
+  const cor = corPorNivel(avaliacao.nivel_geral);
+  const ameacasHtml = Object.entries(avaliacao.ameacas || {})
+    .sort((a, b) => b[1].escore - a[1].escore)
+    .map(([tipo, dado]) => {
+      const corAmeaca = dado.escore >= 75 ? NIVEL_COR_HEX.CRITICO
+        : dado.escore >= 50 ? NIVEL_COR_HEX.ALTO
+        : dado.escore >= 25 ? NIVEL_COR_HEX.MODERADO
+        : NIVEL_COR_HEX.BAIXO;
+      return `
+        <div class="threat-row" data-threat-row="${tipo}" title="${(dado.detalhes || '').replace(/"/g, '&quot;')}">
+          <div class="t-head">
+            <span>${icone(tipo, 13)} ${NOME_AMEACA[tipo] || tipo}${dado.confiavel ? '' : ' (dados parciais)'}</span>
+            <span class="t-score">${dado.escore.toFixed(1)}</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:${dado.escore}%;background:${corAmeaca}"></div></div>
+          ${renderizarMetricas(dado.metricas, tendencias, tipo)}
+        </div>`;
+    }).join('');
+
+  const cobertura = avaliacao.cobertura_dados_pct !== undefined ? avaliacao.cobertura_dados_pct : 100;
+  const corCobertura = cobertura >= 90 ? 'var(--baixo)' : cobertura >= 50 ? 'var(--moderado)' : 'var(--critico)';
+  const rotuloHorizonte = horizonteAtual === 0
+    ? `avaliado ${formatarDataHora(avaliacao.avaliado_em)}`
+    : `previsao para +${horizonteAtual}h, calculada a partir dos dados de hoje`;
+  const proximoGatilho = calcularProximoGatilho(regionId, avaliacao);
+
+  painel.innerHTML =
+    `<div class="detail-card">` +
+    `<h3>${avaliacao.region_nome}</h3>` +
+    `<div class="meta">${regiao.pais || ''} · janela ${avaliacao.janela_horas[0]}-${avaliacao.janela_horas[1]}h · ${rotuloHorizonte}</div>` +
+    `<div class="composite">` +
+    `<div><div class="num" style="color:${cor}">${avaliacao.escore_composto.toFixed(1)}</div><div class="lbl">escore composto</div></div>` +
+    `<span class="badge${avaliacao.nivel_geral === 'CRITICO' ? ' badge-pulse' : ''}" style="background:${cor}22;color:${cor};border:1px solid ${cor}">${avaliacao.nivel_geral}</span>` +
+    `</div>` +
+    `<div class="meta" style="color:${corCobertura};margin-top:-10px;margin-bottom:14px;">cobertura de dados: ${cobertura.toFixed ? cobertura.toFixed(1) : cobertura}%${cobertura < 100 ? ' — uma ou mais fontes estavam parcialmente indisponiveis' : ''}</div>` +
+    renderizarProtocolo(avaliacao.protocolo_resposta, proximoGatilho) +
+    `<button class="btn-action btn-protocolo-campo" onclick="gerarProtocoloCampo('${regionId}')">${icone('protocolo', 13)} Gerar Protocolo Imediato para Equipes de Campo</button>` +
+    blocoRotasHtml(regionId) +
+    ameacasHtml +
+    `</div>`;
+  requestAnimationFrame(() => painel.classList.remove('panel-transitioning'));
+}
+
+
+function formatarDataHora(iso){
+  try{
+    const data = new Date(iso);
+    return data.toLocaleString('pt-BR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+  }catch(e){
+    return iso;
+  }
+}
+
+function selecionarRegiao(regionId){
+  regiaoSelecionada = regionId;
+  // Modo desconectado: garante um bundle atualizado da regiao enquanto ha rede.
+  if(window.AIGIS_OFFLINE){ window.AIGIS_OFFLINE.aoSelecionarRegiao(regionId); }
+  renderizarListaRegioes();
+  renderizarPainelDetalhe(regionId);
+  atualizarMarcadoresTaticos();
+  const marcador = marcadores[regionId];
+  if(marcador){
+    map.flyTo(marcador.getLatLng(), Math.max(map.getZoom(), 4), { duration: 0.6 });
+  }
+  if(!avaliacoesPorRegiao[regionId]){
+    buscarAvaliacaoAoVivo(regionId);
+  }
+}
+
+async function buscarAvaliacaoAoVivo(regionId){
+  try{
+    const resposta = await fetch(`/risk/${regionId}`);
+    if(!resposta.ok) return;
+    const avaliacao = await resposta.json();
+    aplicarAvaliacao(normalizarAvaliacao(avaliacao));
+  }catch(erro){
+    console.error('Falha ao avaliar regiao ao vivo', erro);
+  }
+}
+
+function renderizarAlertas(alertas){
+  const strip = document.getElementById('alerts-strip');
+  if(!alertas || alertas.length === 0){
+    strip.innerHTML = '<span class="none">nenhum alerta ativo no momento</span>';
+    return;
+  }
+  strip.innerHTML = alertas.slice(0, 30).map(alerta => {
+    const cor = corPorNivel(alerta.nivel);
+    const classePulso = alerta.nivel === 'CRITICO' ? ' alert-chip-critico' : '';
+    return `<span class="alert-chip${classePulso}" style="--chip-cor:${cor}"><span class="sev-dot" style="background:${cor}"></span>` +
+      `<span class="r"><strong>${alerta.region_nome}</strong> — ${NOME_AMEACA[alerta.tipo_ameaca] || alerta.tipo_ameaca} (${alerta.escore})</span></span>`;
+  }).join('');
+}
+
+function normalizarAvaliacao(bruto){
+  // Aceita tanto o formato retornado por /risk/current (com os campos da
+  // avaliacao dentro de "detalhes") quanto o formato emitido pelo canal de
+  // tempo real e por /risk/{id} (avaliacao diretamente no objeto).
+  const nucleo = bruto.ameacas ? bruto : (bruto.detalhes || {});
+  return {
+    region_id: bruto.region_id || nucleo.region_id,
+    region_nome: nucleo.region_nome || bruto.region_nome,
+    avaliado_em: nucleo.avaliado_em || bruto.avaliado_em,
+    escore_composto: nucleo.escore_composto !== undefined ? nucleo.escore_composto : bruto.escore_composto,
+    nivel_geral: nucleo.nivel_geral || bruto.nivel_geral,
+    janela_horas: nucleo.janela_horas || [24, 72],
+    cobertura_dados_pct: nucleo.cobertura_dados_pct !== undefined ? nucleo.cobertura_dados_pct : 100,
+    protocolo_resposta: nucleo.protocolo_resposta || null,
+    ameacas: nucleo.ameacas || {}
+  };
+}
+
+function aplicarAvaliacao(avaliacao){
+  if(!avaliacao || !avaliacao.region_id) return;
+  avaliacoesPorRegiao[avaliacao.region_id] = avaliacao;
+  // Mantem o horizonte "Agora" (0) da trajetoria cacheada sincronizado com
+  // os dados ao vivo mais recentes, para que voltar a "Agora" no seletor
+  // de linha do tempo nunca mostre um valor desatualizado.
+  if(trajetoriaPorRegiao[avaliacao.region_id]){
+    trajetoriaPorRegiao[avaliacao.region_id][0] = avaliacao;
+  }
+  atualizarMarcador(avaliacao.region_id);
+  renderizarListaRegioes();
+  atualizarCamadaDeCalor();
+  if(regiaoSelecionada === avaliacao.region_id){
+    renderizarPainelDetalhe(avaliacao.region_id);
+  }
+}
+
+async function carregarRegioes(){
+  const resposta = await fetch('/regions');
+  regioes = await resposta.json();
+  document.getElementById('region-count').textContent = `${regioes.length} regioes monitoradas`;
+  regioes.forEach(regiao => {
+    marcadores[regiao.id] = criarMarcador(regiao);
+  });
+  renderizarListaRegioes();
+}
+
+async function carregarAvaliacoesAtuais(){
+  try{
+    const resposta = await fetch('/risk/current');
+    const avaliacoes = await resposta.json();
+    avaliacoes.forEach(item => aplicarAvaliacao(normalizarAvaliacao(item)));
+
+    // Se o agendador ainda nao rodou nenhum ciclo, calcula ao vivo para as
+    // primeiras regioes, para que o painel nao fique vazio na primeira visita.
+    if(avaliacoes.length === 0){
+      regioes.slice(0, 6).forEach(regiao => buscarAvaliacaoAoVivo(regiao.id));
+    }
+  }catch(erro){
+    console.error('Falha ao carregar avaliacoes atuais', erro);
+  }
+}
+
+async function carregarAlertas(){
+  try{
+    const resposta = await fetch('/alerts/active');
+    const alertas = await resposta.json();
+    renderizarAlertas(alertas);
+  }catch(erro){
+    console.error('Falha ao carregar alertas', erro);
+  }
+}
+
+const HORIZONTES = [0, 12, 24, 48, 72];
+let carregandoTrajetoria = false;
+
+async function carregarLinhaDoTempo(){
+  if(carregandoTrajetoria) return;
+  carregandoTrajetoria = true;
+
+  const botao = document.getElementById('btn-timeline-load');
+  const status = document.getElementById('timeline-status');
+  const textoOriginal = botao.textContent;
+  botao.disabled = true;
+  botao.textContent = 'Calculando previsao...';
+  document.querySelectorAll('.timeline-btn').forEach(b => { b.disabled = true; });
+  status.textContent = 'consultando fontes de dados publicas para cada regiao — pode levar alguns segundos';
+
+  try{
+    const resposta = await fetch('/risk/trajectory');
+    if(!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+    const dados = await resposta.json();
+    trajetoriaPorRegiao = {};
+    Object.entries(dados).forEach(([regionId, porHorizonte]) => {
+      trajetoriaPorRegiao[regionId] = {};
+      Object.entries(porHorizonte).forEach(([h, avaliacaoBruta]) => {
+        trajetoriaPorRegiao[regionId][Number(h)] = normalizarAvaliacao(avaliacaoBruta);
+      });
+    });
+    status.textContent = `previsao calculada para ${Object.keys(trajetoriaPorRegiao).length} regiao(oes) — clique em um horizonte`;
+    atualizarMarcadoresTaticos();
+    // Se o usuario ja estava com um horizonte futuro selecionado quando a
+    // previsao terminou de carregar (por exemplo, ele clicou em +48h antes
+    // do fetch anterior terminar), reaplica esse horizonte agora que os
+    // dados existem, em vez de deixar o painel parado no estado "sem
+    // projecao disponivel".
+    if(horizonteAtual !== 0 && regiaoSelecionada){
+      renderizarPainelDetalhe(regiaoSelecionada);
+    }
+  }catch(erro){
+    console.error('Falha ao carregar linha do tempo preditiva', erro);
+    status.textContent = 'falha ao calcular a previsao — tente novamente';
+  }finally{
+    carregandoTrajetoria = false;
+    botao.disabled = false;
+    botao.textContent = textoOriginal;
+    document.querySelectorAll('.timeline-btn').forEach(b => { b.disabled = false; });
+  }
+}
+
+// Wrapper chamado pelos botoes de horizonte: se o horizonte pedido exige
+// uma projecao (qualquer coisa diferente de "Agora") e a linha do tempo
+// ainda nao foi carregada nesta sessao, carrega automaticamente antes de
+// aplicar a selecao — o operador nao precisa saber que existem "dois
+// passos" para usar a funcionalidade.
+async function selecionarHorizonteComCarga(h){
+  if(h !== 0 && Object.keys(trajetoriaPorRegiao).length === 0){
+    await carregarLinhaDoTempo();
+  }
+  selecionarHorizonte(h);
+}
+
+function selecionarHorizonte(h){
+  horizonteAtual = h;
+  document.querySelectorAll('.timeline-btn').forEach(botao => {
+    botao.classList.toggle('active', Number(botao.dataset.horizonte) === h);
+  });
+  atualizarBadgeJanelaAtiva();
+  regioes.forEach(regiao => atualizarMarcador(regiao.id));
+  renderizarListaRegioes();
+  atualizarCamadaDeCalor();
+  atualizarMarcadoresTaticos();
+  if(regiaoSelecionada){
+    renderizarPainelDetalhe(regiaoSelecionada);
+  }
+}
+
+// ---------------------------------------------------------------------
+// Marcadores taticos da Linha de Decisao Ramificada: para a regiao
+// selecionada, mostra sob cada horizonte a acao operacional generica
+// correspondente ao nivel_operacional JA CALCULADO pelo backend para
+// aquele horizonte (aigis/tactical.py) — nunca um icone decorativo fixo.
+// ---------------------------------------------------------------------
+
+function atualizarMarcadoresTaticos(){
+  document.querySelectorAll('.timeline-marker').forEach(elemento => {
+    const h = Number(elemento.dataset.horizonteMarker);
+    elemento.innerHTML = '';
+    elemento.onmouseenter = null;
+    elemento.onmouseleave = null;
+    elemento.style.pointerEvents = 'none';
+
+    if(!regiaoSelecionada){
+      return;
+    }
+    const trajetoria = trajetoriaPorRegiao[regiaoSelecionada];
+    const avaliacaoHorizonte = h === 0 ? (trajetoria && trajetoria[0] || avaliacoesPorRegiao[regiaoSelecionada]) : (trajetoria && trajetoria[h]);
+    if(!avaliacaoHorizonte || !avaliacaoHorizonte.protocolo_resposta){
+      return;
+    }
+
+    const nivelOp = avaliacaoHorizonte.protocolo_resposta.nivel_operacional;
+    const acao = ACAO_POR_NIVEL_OPERACIONAL[nivelOp] || ACAO_POR_NIVEL_OPERACIONAL.VERDE;
+    const cor = { VERMELHO: NIVEL_COR_HEX.CRITICO, LARANJA: NIVEL_COR_HEX.ALTO, AMARELO: NIVEL_COR_HEX.MODERADO, VERDE: NIVEL_COR_HEX.BAIXO }[nivelOp] || NIVEL_COR_HEX.BAIXO;
+
+    elemento.innerHTML = `<span style="color:${cor}">${icone(acao.icone, 15)}</span><span class="tm-label">${acao.label}</span>`;
+    elemento.style.pointerEvents = 'auto';
+    elemento.style.cursor = 'default';
+    elemento.onmouseenter = () => mostrarPopupTatico(elemento, avaliacaoHorizonte, h, cor);
+    elemento.onmouseleave = () => esconderPopupTatico();
+  });
+}
+
+function mostrarPopupTatico(elementoMarcador, avaliacaoHorizonte, h, cor){
+  const popup = document.getElementById('tactical-popup');
+  const dominante = obterAmeacaDominante(avaliacaoHorizonte);
+  const metricas = dominante ? (avaliacaoHorizonte.ameacas[dominante.tipo].metricas || {}) : {};
+
+  const rect = elementoMarcador.getBoundingClientRect();
+  popup.style.left = `${Math.max(10, rect.left - 100)}px`;
+  popup.style.top = `${rect.top - 10}px`;
+  popup.style.transform = 'translateY(-100%)';
+  popup.style.display = 'block';
+
+  const rotuloHorizonte = h === 0 ? 'Agora' : `+${h}h`;
+  const metricasHtml = renderizarMetricas(metricas) || '<div class="hp-empty" style="border-top:none;padding-top:0;">sem metricas detalhadas para esta ameaca</div>';
+
+  popup.innerHTML =
+    `<div class="tp-title">${rotuloHorizonte} — ${dominante ? dominante.nome : 'sem ameaca dominante'}</div>` +
+    `<div class="tp-subtitle">escore projetado ${dominante ? dominante.escore.toFixed(1) : '--'} · nivel ${avaliacaoHorizonte.protocolo_resposta.nivel_operacional}</div>` +
+    metricasHtml;
+
+  // Traca a linha pontilhada ate o cartao de metrica correspondente no
+  // painel de detalhe, se a regiao selecionada estiver sendo exibida e a
+  // ameaca dominante daquele horizonte tiver um cartao visivel agora.
+  if(dominante){
+    const cartaoMetrica = document.querySelector(`[data-threat-row="${dominante.tipo}"]`);
+    if(cartaoMetrica){
+      desenharConector(elementoMarcador, cartaoMetrica, cor);
+      return;
+    }
+  }
+  limparConector();
+}
+
+function esconderPopupTatico(){
+  document.getElementById('tactical-popup').style.display = 'none';
+  limparConector();
+}
+
+function gerarProtocoloCampo(regionId){
+  const regiao = regioes.find(r => r.id === regionId);
+  const avaliacao = obterAvaliacaoParaExibicao(regionId);
+  const botao = document.querySelector('.btn-protocolo-campo');
+
+  if(!regiao || !avaliacao || !avaliacao.protocolo_resposta){
+    return;
+  }
+  const protocolo = avaliacao.protocolo_resposta;
+  const dominante = obterAmeacaDominante(avaliacao);
+  const janelaHoras = protocolo.janela_critica_horas || [24, 72];
+  const acoesHtml = (protocolo.acoes_recomendadas || []).map(a => `<li>${a}</li>`).join('');
+  const geradoEm = new Date().toLocaleString('pt-BR');
+
+  const html = `<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="UTF-8">
+<title>Protocolo de Resposta Imediata — ${regiao.nome}</title>
+<style>
+  body{font-family: -apple-system, Arial, sans-serif; margin:32px; color:#111; max-width:640px;}
+  h1{font-size:20px;margin-bottom:2px;}
+  .sub{color:#555;font-size:13px;margin-bottom:20px;}
+  .badge{display:inline-block;padding:3px 10px;border-radius:4px;font-weight:600;font-size:13px;background:${protocolo.cor}22;color:${protocolo.cor};border:1px solid ${protocolo.cor};}
+  .row{display:flex;justify-content:space-between;border-bottom:1px solid #ddd;padding:8px 0;font-size:14px;}
+  .row span:first-child{color:#555;}
+  ul{margin-top:12px;padding-left:20px;}
+  li{margin-bottom:8px;font-size:14px;line-height:1.4;}
+  .footer{margin-top:28px;font-size:11px;color:#888;border-top:1px solid #ddd;padding-top:10px;}
+  @media print{ body{margin:12mm;} }
+</style></head>
+<body>
+  <h1>Protocolo de Resposta Imediata</h1>
+  <div class="sub">${regiao.nome}${regiao.pais ? ' — ' + regiao.pais : ''} · gerado em ${geradoEm}</div>
+  <p><span class="badge">${protocolo.nivel_operacional}</span></p>
+  <div class="row"><span>Escore composto</span><span>${avaliacao.escore_composto.toFixed(1)}</span></div>
+  <div class="row"><span>Ameaca principal</span><span>${dominante ? dominante.nome + ' (' + dominante.escore.toFixed(1) + ')' : '—'}</span></div>
+  <div class="row"><span>Janela critica de impacto</span><span>${janelaHoras[0]}-${janelaHoras[1]}h</span></div>
+  <h3>Acoes recomendadas</h3>
+  <ul>${acoesHtml}</ul>
+  <div class="footer">Gerado pelo A.I.GIS — ferramenta de apoio a decisao. Nao substitui os canais oficiais de defesa civil, meteorologia e sismologia.</div>
+  <script>window.onload = () => window.print();<\/script>
+</body></html>`;
+
+  const janelaProtocolo = window.open('', '_blank');
+  if(!janelaProtocolo){
+    console.warn('Nao foi possivel abrir a janela do protocolo (pop-up bloqueado).');
+    if(botao){
+      const textoOriginal = botao.textContent;
+      botao.textContent = 'Bloqueado pelo navegador — permita pop-ups';
+      setTimeout(() => { botao.innerHTML = `${icone('protocolo', 13)} Gerar Protocolo Imediato para Equipes de Campo`; }, 2500);
+    }
+    return;
+  }
+  janelaProtocolo.document.write(html);
+  janelaProtocolo.document.close();
+}
+
+
+async function dispararCicloCompleto(){
+  const botao = document.getElementById('btn-run-once');
+  const barra = document.getElementById('progress-bar');
+  const textoOriginal = botao.textContent;
+  botao.disabled = true;
+  botao.textContent = 'Recalculando...';
+  barra.classList.add('active');
+  try{
+    const resposta = await fetch('/monitor/run-once', { method: 'POST' });
+    if(!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+    // Cada regiao concluida chega via WebSocket assim que fica pronta;
+    // nao e necessario buscar o resultado novamente aqui.
+    await resposta.json();
+  }catch(erro){
+    console.error('Falha ao disparar recalculo completo', erro);
+    document.getElementById('last-update').textContent = 'falha ao iniciar o recalculo — tente novamente';
+  }finally{
+    botao.disabled = false;
+    botao.textContent = textoOriginal;
+    barra.classList.remove('active');
+  }
+}
+
+// ---------------------------------------------------------------------
+// Canal de tempo real (WebSocket), com reconexao automatica e retorno a
+// sincronizacao periodica (polling) caso o canal fique indisponivel.
+// ---------------------------------------------------------------------
+
+let socket = null;
+let tentativasReconexao = 0;
+
+function atualizarIndicadorConexao(estado, texto){
+  const ponto = document.getElementById('live-dot');
+  ponto.classList.remove('status-live', 'status-fallback', 'status-offline', 'pulse');
+  if(estado === 'live'){
+    ponto.classList.add('status-live', 'pulse');
+  }else if(estado === 'fallback'){
+    ponto.classList.add('status-fallback', 'pulse');
+  }else{
+    ponto.classList.add('status-offline');
+  }
+  document.getElementById('last-update').textContent = texto;
+}
+
+function conectarTempoReal(){
+  const protocolo = window.location.protocol === 'https:' ? 'wss' : 'ws';
+  socket = new WebSocket(`${protocolo}://${window.location.host}/ws`);
+
+  socket.onopen = () => {
+    tentativasReconexao = 0;
+    atualizarIndicadorConexao('live', `tempo real ativo — conectado ${formatarDataHora(new Date().toISOString())}`);
+  };
+
+  socket.onmessage = (evento) => {
+    try{
+      const mensagem = JSON.parse(evento.data);
+      if(mensagem.tipo === 'risco_atualizado'){
+        delete historicoPorRegiao[mensagem.dados.region_id]; // forca releitura na proxima consulta de tendencia
+        aplicarAvaliacao(normalizarAvaliacao(mensagem.dados));
+        atualizarIndicadorConexao('live', `tempo real ativo — atualizado ${formatarDataHora(new Date().toISOString())}`);
+      }else if(mensagem.tipo === 'alerta'){
+        carregarAlertas();
+      }
+    }catch(erro){
+      console.error('Mensagem de tempo real invalida', erro);
+    }
+  };
+
+  socket.onclose = () => {
+    atualizarIndicadorConexao('fallback', 'tempo real indisponivel — usando sincronizacao periodica');
+    tentativasReconexao += 1;
+    const atraso = Math.min(30000, 1000 * Math.pow(2, tentativasReconexao));
+    setTimeout(conectarTempoReal, atraso);
+  };
+
+  socket.onerror = () => {
+    if(socket) socket.close();
+  };
+}
+
+async function carregarConfiguracaoMapa(){
+  try{
+    const resposta = await fetch('/config');
+    const config = await resposta.json();
+    if(config.carto_habilitado && config.carto_api_key){
+      adicionarCamadaCartoComChave(config.carto_api_key);
+    }
+  }catch(erro){
+    console.warn('Nao foi possivel carregar a configuracao de mapa; usando camadas padrao sem chave.', erro);
+  }
+}
+
+async function iniciar(){
+  // Delegacao de clique: o painel e re-renderizado a cada atualizacao, entao o ouvinte fica no container fixo.
+  document.getElementById('detail-panel').addEventListener('click', (e) => {
+    const alvo = e.target.closest('[data-acao="analisar-rotas"]');
+    if(alvo && rotasUI){ rotasUI.analisar(alvo.dataset.regiao, alvo.dataset.forcar === '1'); }
+  });
+  carregarConfiguracaoMapa();
+  await carregarRegioes();
+  await carregarAvaliacoesAtuais();
+  await carregarAlertas();
+  conectarTempoReal();
+  // Redes de seguranca: mesmo com o canal de tempo real ativo, uma
+  // sincronizacao periodica de baixa frequencia garante que o painel nunca
+  // fique parado indefinidamente caso um evento se perca.
+  setInterval(carregarAvaliacoesAtuais, 10 * 60 * 1000);
+  setInterval(carregarAlertas, 10 * 60 * 1000);
+}
+
+iniciar();
+</script>
+<div id="hologram-panel"></div>
+<svg id="connector-layer" class="connector-layer"></svg>
+
+</body>
+</html>

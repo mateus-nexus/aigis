@@ -1,0 +1,13 @@
+# Dependencias OPCIONAIS — o sistema funciona sem elas.
+#
+# osmnx traz a malha viaria REAL do OpenStreetMap (nomes de rua reais) para o
+# modulo de isolamento de rotas e o alerta hiperlocal (aigis/route_resilience.py).
+# Sem ele, o modulo cai automaticamente para uma grade sintetica e o sistema
+# NAO emite nenhuma conclusao sobre rotas (so o alerta de terreno e de risco).
+#
+# Atencao: osmnx puxa geopandas/shapely, que dependem de GDAL/GEOS. Em
+# hospedagem gratuita ou imagens python:slim isso pode exigir pacotes de
+# sistema adicionais (ex.: libgdal-dev, libgeos-dev) ou falhar na instalacao.
+# Por isso fica fora do requirements.txt principal: instale-o apenas onde a
+# malha real for necessaria, com:  pip install -r requirements-optional.txt
+osmnx>=1.9
